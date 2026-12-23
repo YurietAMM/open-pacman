@@ -28,6 +28,7 @@ function createGame() {
     score: 0,
     lives: 3,
     dotsRemaining: dots,
+    elapsedMs: 0,
     grid,
     pacman: {
       x: PACMAN_START.x,
@@ -37,11 +38,14 @@ function createGame() {
       speed: PACMAN_SPEED,
     },
     ghosts: GHOST_STARTS.map( ( g ) => ( {
+      id: g.id,
       x: g.x,
       y: g.y,
-      dir: 'up',
+      dir: g.dir,
       speed: GHOST_SPEED,
-      kind: g.kind,
+      color: g.color,
+      releaseMs: g.releaseMs,
+      penState: 'waiting',
     } ) ),
   };
 }
@@ -51,14 +55,15 @@ function aligned( v ) {
 }
 
 // Una celda es muro para el actor dado?
-//   pacman: bloqueado por pared (1) y puerta (3)
-//   ghost:  bloqueado solo por pared (1)
+//   pacman:       bloqueado por pared (1) y puerta (3)
+//   ghost-active: bloqueado por pared (1) y puerta (3) (no puede re-entrar al pen)
+//   ghost:        bloqueado solo por pared (1)
 function isWall( grid, x, y, actor ) {
   if ( y < 0 || y >= grid.length ) return true;
   if ( x < 0 || x >= grid[ 0 ].length ) return true;
   const v = grid[ y ][ x ];
   if ( v === 1 ) return true;
-  if ( v === 3 && actor === 'pacman' ) return true;
+  if ( v === 3 && ( actor === 'pacman' || actor === 'ghost-active' ) ) return true;
   return false;
 }
 
@@ -113,9 +118,10 @@ function movePacman( game ) {
 function decideGhost( game, g ) {
   const grid = game.grid;
   const p = game.pacman;
+  const actor = g.penState === 'active' ? 'ghost-active' : 'ghost';
 
   const options = Object.keys( DIRS ).filter(
-    ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
+    ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, actor )
   );
   // Sin salida (callejon): permitir el giro de 180.
   const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
@@ -144,12 +150,13 @@ function decideGhost( game, g ) {
 function moveGhost( game, g ) {
   const grid = game.grid;
   const width = grid[ 0 ].length;
+  const actor = g.penState === 'active' ? 'ghost-active' : 'ghost';
 
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
     decideGhost( game, g );
-    if ( !canMove( grid, g.x, g.y, g.dir, 'ghost' ) ) return;
+    if ( !canMove( grid, g.x, g.y, g.dir, actor ) ) return;
   }
 
   const d = DIRS[ g.dir ];
@@ -164,10 +171,13 @@ function resetPositions( game ) {
   p.y = PACMAN_START.y;
   p.dir = 'left';
   p.nextDir = null;
+  game.elapsedMs = 0;
   game.ghosts.forEach( ( g, i ) => {
-    g.x = GHOST_STARTS[ i ].x;
-    g.y = GHOST_STARTS[ i ].y;
-    g.dir = 'up';
+    const start = GHOST_STARTS[ i ];
+    g.x = start.x;
+    g.y = start.y;
+    g.dir = start.dir;
+    g.penState = 'waiting';
   } );
 }
 
@@ -175,7 +185,10 @@ function collides( a, b ) {
   return Math.abs( a.x - b.x ) < 0.5 && Math.abs( a.y - b.y ) < 0.5;
 }
 
-function update( game ) {
+function update( game, dt = 1000 / 60 ) {
+  if ( game.state === 'playing' ) {
+    game.elapsedMs += dt;
+  }
   movePacman( game );
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
