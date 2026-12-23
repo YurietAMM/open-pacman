@@ -96,12 +96,91 @@ function chooseClosestDir( ghost, choices, target, DIRS, width ) {
   return best;
 }
 
+function chooseManhattanDir( ghost, choices, target, DIRS, width ) {
+  let best = choices[ 0 ];
+  let bestDist = Infinity;
+  for ( const dir of choices ) {
+    const d = DIRS[ dir ];
+    let nx = ghost.x + d.x;
+    const ny = ghost.y + d.y;
+    if ( ny === TUNNEL_ROW ) {
+      if ( nx < 0 ) nx += width;
+      else if ( nx >= width ) nx -= width;
+    }
+    const dist = Math.abs( nx - target.x ) + Math.abs( ny - target.y );
+    if ( dist < bestDist ) {
+      bestDist = dist;
+      best = dir;
+    }
+  }
+  return best;
+}
+
+// Busqueda en anchura (BFS) sobre game.grid para blinky.
+// Respeta el tunel de TUNNEL_ROW, la puerta bloqueada ('ghost-active')
+// y la restriccion de no girar 180 en el primer paso (salvo callejon).
+function findBlinkyDir( game, ghost, choices, helpers ) {
+  const { DIRS, canMove } = helpers;
+  const grid = game.grid;
+  const width = grid[ 0 ].length;
+  const height = grid.length;
+  const goalX = Math.round( game.pacman.x );
+  const goalY = Math.round( game.pacman.y );
+  const visited = new Uint8Array( width * height );
+  const queue = [];
+
+  visited[ ghost.y * width + ghost.x ] = 1;
+
+  for ( const dir of choices ) {
+    const d = DIRS[ dir ];
+    let nx = ghost.x + d.x;
+    const ny = ghost.y + d.y;
+    if ( ny === TUNNEL_ROW ) {
+      if ( nx < 0 ) nx += width;
+      else if ( nx >= width ) nx -= width;
+    }
+    if ( nx === goalX && ny === goalY ) return dir;
+    const idx = ny * width + nx;
+    if ( !visited[ idx ] ) {
+      visited[ idx ] = 1;
+      queue.push( { x: nx, y: ny, firstDir: dir } );
+    }
+  }
+
+  let head = 0;
+  while ( head < queue.length ) {
+    const cur = queue[ head++ ];
+    for ( const dir of DIR_ORDER ) {
+      if ( !canMove( grid, cur.x, cur.y, dir, 'ghost-active' ) ) continue;
+      const d = DIRS[ dir ];
+      let nx = cur.x + d.x;
+      const ny = cur.y + d.y;
+      if ( ny === TUNNEL_ROW ) {
+        if ( nx < 0 ) nx += width;
+        else if ( nx >= width ) nx -= width;
+      }
+      if ( nx === goalX && ny === goalY ) return cur.firstDir;
+      const idx = ny * width + nx;
+      if ( !visited[ idx ] ) {
+        visited[ idx ] = 1;
+        queue.push( { x: nx, y: ny, firstDir: cur.firstDir } );
+      }
+    }
+  }
+
+  // Fallback: menor distancia Manhattan respetando DIR_ORDER.
+  return chooseManhattanDir( ghost, choices, { x: goalX, y: goalY }, DIRS, width );
+}
+
 // Elige la proxima direccion para un fantasma activo.
-// La busqueda BFS de blinky se implementa en el paso 5.
 function decideGhost( game, ghost, helpers ) {
   if ( ghost.penState !== 'active' ) return ghost.dir;
   const choices = getChoices( game, ghost, helpers );
   if ( choices.length === 1 ) return choices[ 0 ];
+
+  if ( ghost.id === 'blinky' ) {
+    return findBlinkyDir( game, ghost, choices, helpers );
+  }
 
   const target = getTarget( game, ghost, helpers.DIRS );
   return chooseClosestDir( ghost, choices, target, helpers.DIRS, game.grid[ 0 ].length );
