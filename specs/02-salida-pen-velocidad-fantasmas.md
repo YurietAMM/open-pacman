@@ -1,6 +1,6 @@
 # SPEC 02 — Salida fiable del pen y reducción de velocidad de fantasmas
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 01
 > **Fecha:** 2026-12-24
 > **Objetivo:** Garantizar que cada fantasma abandone el pen de forma determinista y pase a persecución normal sin quedar atrapado mientras los demás continúan su espera, reduciendo la velocidad de los fantasmas en un 10% exacto.
