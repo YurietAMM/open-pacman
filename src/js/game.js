@@ -11,7 +11,7 @@ const DIRS = {
 const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
 const PACMAN_SPEED = 1 / 15; // 1/15 celda/frame -> alinea cada 15 frames (-33.3% adicional)
-const GHOST_SPEED = 1 / 18;  // 1/18 celda/frame -> alinea cada 18 frames (-33.3% adicional)
+const GHOST_SPEED = 1 / 20;  // 1/20 celda/frame -> alinea cada 20 frames (-10% respecto a 1/18)
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
