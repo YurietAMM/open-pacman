@@ -192,11 +192,24 @@ function moveGhost( game, g ) {
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
-    stepGhostState( game, g );
-    if ( g.penState === 'active' ) {
-      g.dir = decideGhost( game, g, GHOST_HELPERS );
+    if ( g.mode === 'eaten' ) {
+      const reachedPenCenter =
+        g.y === PEN_BOUNDS.centerY && PEN_BOUNDS.exitCols.includes( g.x );
+      if ( reachedPenCenter ) {
+        g.mode = 'normal';
+        g.speed = GHOST_SPEED;
+        g.penState = 'exiting';
+        stepGhostState( game, g );
+      } else {
+        g.dir = decideGhost( game, g, GHOST_HELPERS );
+      }
+    } else {
+      stepGhostState( game, g );
+      if ( g.penState === 'active' ) {
+        g.dir = decideGhost( game, g, GHOST_HELPERS );
+      }
     }
-    const actor = g.penState === 'active' ? 'ghost-active' : 'ghost';
+    const actor = g.penState === 'active' && g.mode !== 'eaten' ? 'ghost-active' : 'ghost';
     if ( !canMove( grid, g.x, g.y, g.dir, actor ) ) return;
   }
 
