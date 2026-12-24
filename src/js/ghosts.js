@@ -183,6 +183,11 @@ function decideGhost( game, ghost, helpers ) {
   const choices = getChoices( game, ghost, helpers );
   if ( choices.length === 1 ) return choices[ 0 ];
 
+  if ( ghost.mode === 'frightened' ) {
+    const randomIndex = Math.floor( Math.random() * choices.length );
+    return choices[ randomIndex ];
+  }
+
   if ( ghost.id === 'blinky' ) {
     return findBlinkyDir( game, ghost, choices, helpers );
   }
