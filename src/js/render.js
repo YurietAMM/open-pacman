@@ -5,6 +5,10 @@ const TILE = 20;
 const WALL_COLOR = '#2121ff';
 const DOOR_COLOR = '#ffb8ff';
 const DOT_COLOR = '#ffb897';
+const FRIGHTENED_COLOR = '#1919a6';
+const FRIGHTENED_FLASH_COLOR = '#ffffff';
+const FRIGHTENED_FACE_COLOR = '#ffb897';
+const FRIGHTENED_FLASH_FACE_COLOR = '#ff0000';
 
 function cellCenter( x, y ) {
   return { cx: x * TILE + TILE / 2, cy: y * TILE + TILE / 2 };
@@ -102,15 +106,59 @@ function drawPacman( ctx, p, frame ) {
   ctx.fill();
 }
 
-function drawGhost( ctx, g, color ) {
+function drawGhostEyes( ctx, centerX, centerY, directionName ) {
+  const directionVector = DIRS[ directionName ] || { x: 0, y: 0 };
+  const pupilOffsetX = directionVector.x * 1.6;
+  const pupilOffsetY = directionVector.y * 1.6;
+  for ( const eyeOffset of [ -3.5, 3.5 ] ) {
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc( centerX + eyeOffset, centerY - 1, 3, 0, Math.PI * 2 );
+    ctx.fill();
+    ctx.fillStyle = '#0000bb';
+    ctx.beginPath();
+    ctx.arc( centerX + eyeOffset + pupilOffsetX, centerY - 1 + pupilOffsetY, 1.5, 0, Math.PI * 2 );
+    ctx.fill();
+  }
+}
+
+function drawFrightenedFace( ctx, centerX, centerY, faceColor ) {
+  ctx.fillStyle = faceColor;
+  for ( const eyeOffset of [ -3, 3 ] ) {
+    ctx.beginPath();
+    ctx.arc( centerX + eyeOffset, centerY - 2, 1.5, 0, Math.PI * 2 );
+    ctx.fill();
+  }
+  ctx.strokeStyle = faceColor;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo( centerX - 5, centerY + 3.5 );
+  ctx.lineTo( centerX - 3, centerY + 2 );
+  ctx.lineTo( centerX - 1, centerY + 3.5 );
+  ctx.lineTo( centerX + 1, centerY + 2 );
+  ctx.lineTo( centerX + 3, centerY + 3.5 );
+  ctx.lineTo( centerX + 5, centerY + 2 );
+  ctx.stroke();
+}
+
+function drawGhost( ctx, g, color, isFlashing ) {
   const { cx, cy } = cellCenter( g.x, g.y );
+
+  if ( g.mode === 'eaten' ) {
+    drawGhostEyes( ctx, cx, cy, g.dir );
+    return;
+  }
+
   const r = TILE / 2 - 1;
-  const top = cy - r;
   const bottom = cy + r;
   const left = cx - r;
   const right = cx + r;
 
-  ctx.fillStyle = color;
+  const bodyColor = g.mode === 'frightened'
+    ? ( isFlashing ? FRIGHTENED_FLASH_COLOR : FRIGHTENED_COLOR )
+    : color;
+
+  ctx.fillStyle = bodyColor;
   ctx.beginPath();
   ctx.arc( cx, cy - 1, r, Math.PI, 0, false ); // cabeza
   ctx.lineTo( right, bottom );
@@ -122,19 +170,23 @@ function drawGhost( ctx, g, color ) {
   ctx.closePath();
   ctx.fill();
 
-  // ojos mirando segun direccion
-  const dir = DIRS[ g.dir ] || { x: 0, y: 0 };
-  const ex = dir.x * 1.6;
-  const ey = dir.y * 1.6;
-  for ( const off of [ -3.5, 3.5 ] ) {
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc( cx + off, cy - 1, 3, 0, Math.PI * 2 );
-    ctx.fill();
-    ctx.fillStyle = '#0000bb';
-    ctx.beginPath();
-    ctx.arc( cx + off + ex, cy - 1 + ey, 1.5, 0, Math.PI * 2 );
-    ctx.fill();
+  if ( g.mode === 'frightened' ) {
+    const faceColor = isFlashing ? FRIGHTENED_FLASH_FACE_COLOR : FRIGHTENED_FACE_COLOR;
+    drawFrightenedFace( ctx, cx, cy, faceColor );
+  } else {
+    drawGhostEyes( ctx, cx, cy, g.dir );
+  }
+}
+
+function drawFloatingScores( ctx, floatingScores ) {
+  if ( !floatingScores || floatingScores.length === 0 ) return;
+  ctx.font = 'bold 12px "Courier New", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for ( const floatingScore of floatingScores ) {
+    const { cx, cy } = cellCenter( floatingScore.positionX, floatingScore.positionY );
+    ctx.fillStyle = floatingScore.label.indexOf( 'VIDA' ) !== -1 ? '#00ff88' : '#00ffff';
+    ctx.fillText( floatingScore.label, cx, cy - 4 );
   }
 }
 
@@ -156,11 +208,17 @@ function draw( ctx, game, frame ) {
   ctx.fillStyle = '#000';
   ctx.fillRect( 0, 0, W * TILE, H * TILE );
 
+  const inWarningPhase =
+    game.frightenedRemainingMilliseconds > 0 &&
+    game.frightenedRemainingMilliseconds <= FRIGHTENED_WARNING_MILLISECONDS;
+  const isFlashing = inWarningPhase && Math.floor( frame / 10 ) % 2 === 0;
+
   drawWalls( ctx, grid );
   drawDoor( ctx, grid );
   drawDots( ctx, grid, frame );
   drawPacman( ctx, game.pacman, frame );
-  game.ghosts.forEach( ( g ) => drawGhost( ctx, g, g.color || '#ff0000' ) );
+  game.ghosts.forEach( ( g ) => drawGhost( ctx, g, g.color || '#ff0000', isFlashing ) );
+  drawFloatingScores( ctx, game.floatingScores );
   drawHUD( ctx, game, W );
 }
 
