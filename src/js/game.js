@@ -235,6 +235,45 @@ function collides( a, b ) {
   return Math.abs( a.x - b.x ) < 0.5 && Math.abs( a.y - b.y ) < 0.5;
 }
 
+function handleGhostCapture( game, ghost ) {
+  game.frightenedCaptureStreak++;
+  const scoreExponent = Math.min( game.frightenedCaptureStreak - 1, 3 );
+  const awardedPoints = GHOST_CAPTURE_BASE_POINTS * Math.pow( 2, scoreExponent );
+  game.score += awardedPoints;
+  game.frightenedRemainingMilliseconds += GHOST_EAT_BONUS_MILLISECONDS;
+
+  let label = String( awardedPoints );
+  if (
+    game.frightenedCaptureStreak === 4 &&
+    !game.extraLifeAwardedInLevel &&
+    game.lives < MAXIMUM_LIVES
+  ) {
+    game.lives++;
+    game.extraLifeAwardedInLevel = true;
+    label = awardedPoints + ' +1 VIDA';
+  }
+
+  game.floatingScores.push( {
+    positionX: ghost.x,
+    positionY: ghost.y,
+    label,
+    remainingMilliseconds: FLOATING_SCORE_DURATION_MILLISECONDS,
+  } );
+
+  ghost.mode = 'eaten';
+  ghost.speed = EATEN_GHOST_SPEED;
+}
+
+function updateFloatingScores( game, deltaMilliseconds ) {
+  if ( game.floatingScores.length === 0 ) return;
+  for ( const floatingScore of game.floatingScores ) {
+    floatingScore.remainingMilliseconds -= deltaMilliseconds;
+  }
+  game.floatingScores = game.floatingScores.filter(
+    ( floatingScore ) => floatingScore.remainingMilliseconds > 0
+  );
+}
+
 function update( game, dt = 1000 / 60 ) {
   if ( game.state === 'playing' ) {
     game.elapsedMs += dt;
@@ -244,20 +283,25 @@ function update( game, dt = 1000 / 60 ) {
         endFrightenedMode( game );
       }
     }
+    updateFloatingScores( game, dt );
   }
   movePacman( game );
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
   for ( const g of game.ghosts ) {
-    if ( collides( game.pacman, g ) ) {
-      game.lives--;
-      if ( game.lives <= 0 ) {
-        game.state = 'lost';
-        return;
-      }
-      resetPositions( game );
-      break;
+    if ( !collides( game.pacman, g ) ) continue;
+    if ( g.mode === 'eaten' ) continue;
+    if ( g.mode === 'frightened' ) {
+      handleGhostCapture( game, g );
+      continue;
     }
+    game.lives--;
+    if ( game.lives <= 0 ) {
+      game.state = 'lost';
+      return;
+    }
+    resetPositions( game );
+    break;
   }
 
   if ( game.dotsRemaining <= 0 ) game.state = 'won';
