@@ -53,6 +53,7 @@ const TUNNEL_ROW = 14;
 const PACMAN_START = { x: 13, y: 23 };
 const PEN_BOUNDS = {
   topY: 13,
+  centerY: 14,
   bottomY: 15,
   exitCols: [ 13, 14 ],
   outsideY: 11,

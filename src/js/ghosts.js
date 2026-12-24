@@ -30,6 +30,11 @@ function stepGhostState( game, ghost ) {
       return;
     }
 
+    if ( ghost.y !== PEN_BOUNDS.centerY ) {
+      ghost.dir = ghost.y < PEN_BOUNDS.centerY ? 'down' : 'up';
+      return;
+    }
+
     const firstCol = PEN_BOUNDS.exitCols[ 0 ];
     const lastCol = PEN_BOUNDS.exitCols[ PEN_BOUNDS.exitCols.length - 1 ];
     const targetCol = ghost.x < firstCol ? firstCol : lastCol;

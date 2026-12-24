@@ -1,6 +1,6 @@
 # SPEC 01 — Cuatro fantasmas con IA diferenciada
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** Ninguna
 > **Fecha:** 2026-12-21
 > **Objetivo:** Incorporar los 4 fantasmas clásicos de Pac-Man con salida escalonada del pen y personalidades de IA diferenciadas en un módulo dedicado, incluyendo persecución agresiva por camino más corto (BFS) para el fantasma rojo.
