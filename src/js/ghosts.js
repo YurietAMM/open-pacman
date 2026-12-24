@@ -177,11 +177,76 @@ function findBlinkyDir( game, ghost, choices, helpers ) {
   return chooseManhattanDir( ghost, choices, { x: goalX, y: goalY }, DIRS, width );
 }
 
-// Elige la proxima direccion para un fantasma activo.
+// Busqueda en anchura (BFS) para fantasmas en modo 'eaten'.
+// Permite atravesar la puerta del pen ('ghost') y el tunel hasta PEN_BOUNDS.centerY.
+function findReturnToPenDirection( game, ghost, helpers ) {
+  const { DIRS, canMove } = helpers;
+  const grid = game.grid;
+  const width = grid[ 0 ].length;
+  const height = grid.length;
+  const visitedCells = new Uint8Array( width * height );
+  const searchQueue = [];
+
+  visitedCells[ ghost.y * width + ghost.x ] = 1;
+
+  for ( const directionName of DIR_ORDER ) {
+    if ( !canMove( grid, ghost.x, ghost.y, directionName, 'ghost' ) ) continue;
+    const vector = DIRS[ directionName ];
+    let nextX = ghost.x + vector.x;
+    const nextY = ghost.y + vector.y;
+    if ( nextY === TUNNEL_ROW ) {
+      if ( nextX < 0 ) nextX += width;
+      else if ( nextX >= width ) nextX -= width;
+    }
+    if ( nextY === PEN_BOUNDS.centerY && PEN_BOUNDS.exitCols.includes( nextX ) ) {
+      return directionName;
+    }
+    const cellIndex = nextY * width + nextX;
+    if ( !visitedCells[ cellIndex ] ) {
+      visitedCells[ cellIndex ] = 1;
+      searchQueue.push( { x: nextX, y: nextY, firstDirection: directionName } );
+    }
+  }
+
+  let queueIndex = 0;
+  while ( queueIndex < searchQueue.length ) {
+    const currentNode = searchQueue[ queueIndex++ ];
+    for ( const directionName of DIR_ORDER ) {
+      if ( !canMove( grid, currentNode.x, currentNode.y, directionName, 'ghost' ) ) continue;
+      const vector = DIRS[ directionName ];
+      let nextX = currentNode.x + vector.x;
+      const nextY = currentNode.y + vector.y;
+      if ( nextY === TUNNEL_ROW ) {
+        if ( nextX < 0 ) nextX += width;
+        else if ( nextX >= width ) nextX -= width;
+      }
+      if ( nextY === PEN_BOUNDS.centerY && PEN_BOUNDS.exitCols.includes( nextX ) ) {
+        return currentNode.firstDirection;
+      }
+      const cellIndex = nextY * width + nextX;
+      if ( !visitedCells[ cellIndex ] ) {
+        visitedCells[ cellIndex ] = 1;
+        searchQueue.push( { x: nextX, y: nextY, firstDirection: currentNode.firstDirection } );
+      }
+    }
+  }
+
+  return ghost.dir;
+}
+
+// Elige la proxima direccion para un fantasma activo o en retorno al pen.
 function decideGhost( game, ghost, helpers ) {
+  if ( ghost.mode === 'eaten' ) {
+    return findReturnToPenDirection( game, ghost, helpers );
+  }
   if ( ghost.penState !== 'active' ) return ghost.dir;
   const choices = getChoices( game, ghost, helpers );
   if ( choices.length === 1 ) return choices[ 0 ];
+
+  if ( ghost.mode === 'frightened' ) {
+    const randomIndex = Math.floor( Math.random() * choices.length );
+    return choices[ randomIndex ];
+  }
 
   if ( ghost.id === 'blinky' ) {
     return findBlinkyDir( game, ghost, choices, helpers );

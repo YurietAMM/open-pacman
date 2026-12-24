@@ -12,6 +12,16 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
 const PACMAN_SPEED = 1 / 15; // 1/15 celda/frame -> alinea cada 15 frames (-33.3% adicional)
 const GHOST_SPEED = 1 / 20;  // 1/20 celda/frame -> alinea cada 20 frames (-10% respecto a 1/18)
+const POWER_PELLET_TILE = 4;
+const POWER_PELLET_POINTS = 50;
+const FRIGHTENED_DURATION_MILLISECONDS = 10000;
+const FRIGHTENED_WARNING_MILLISECONDS = 2500;
+const GHOST_EAT_BONUS_MILLISECONDS = 2000;
+const FRIGHTENED_GHOST_SPEED = 1 / 57; // -64.9% respecto a 1/20 (35% velocidad base, alinea cada 57 frames)
+const EATEN_GHOST_SPEED = 1 / 10;      // 2x velocidad normal (alinea cada 10 frames)
+const GHOST_CAPTURE_BASE_POINTS = 200;
+const MAXIMUM_LIVES = 6;
+const FLOATING_SCORE_DURATION_MILLISECONDS = 800;
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
@@ -21,7 +31,11 @@ function createGame() {
   grid[ PACMAN_START.y ][ PACMAN_START.x ] = 0;
 
   let dots = 0;
-  for ( const row of grid ) for ( const v of row ) if ( v === 2 ) dots++;
+  for ( const row of grid ) {
+    for ( const tileValue of row ) {
+      if ( tileValue === 2 || tileValue === POWER_PELLET_TILE ) dots++;
+    }
+  }
 
   return {
     state: 'start',
@@ -29,6 +43,10 @@ function createGame() {
     lives: 3,
     dotsRemaining: dots,
     elapsedMs: 0,
+    frightenedRemainingMilliseconds: 0,
+    frightenedCaptureStreak: 0,
+    extraLifeAwardedInLevel: false,
+    floatingScores: [],
     grid,
     pacman: {
       x: PACMAN_START.x,
@@ -46,6 +64,7 @@ function createGame() {
       color: g.color,
       releaseMs: g.releaseMs,
       penState: 'waiting',
+      mode: 'normal',
     } ) ),
   };
 }
@@ -85,6 +104,49 @@ function wrapTunnel( a, width ) {
   }
 }
 
+function activateFrightenedMode( game ) {
+  if ( game.frightenedRemainingMilliseconds <= 0 ) {
+    game.frightenedRemainingMilliseconds = FRIGHTENED_DURATION_MILLISECONDS;
+    game.frightenedCaptureStreak = 0;
+  } else {
+    game.frightenedRemainingMilliseconds += FRIGHTENED_DURATION_MILLISECONDS;
+  }
+
+  for ( const ghost of game.ghosts ) {
+    if ( ghost.penState === 'active' && ghost.mode !== 'eaten' ) {
+      ghost.mode = 'frightened';
+      ghost.speed = FRIGHTENED_GHOST_SPEED;
+      ghost.dir = OPPOSITE[ ghost.dir ];
+    }
+  }
+}
+
+function endFrightenedMode( game ) {
+  game.frightenedRemainingMilliseconds = 0;
+  game.frightenedCaptureStreak = 0;
+  for ( const ghost of game.ghosts ) {
+    if ( ghost.mode === 'frightened' ) {
+      ghost.mode = 'normal';
+      ghost.speed = GHOST_SPEED;
+    }
+  }
+}
+
+function clampCrossedInteger( previousValue, nextValue, stepDelta ) {
+  if ( stepDelta > 0 ) {
+    const nextInteger = Math.floor( previousValue ) + 1;
+    if ( previousValue < nextInteger && nextValue > nextInteger ) {
+      return nextInteger;
+    }
+  } else if ( stepDelta < 0 ) {
+    const previousInteger = Math.ceil( previousValue ) - 1;
+    if ( previousValue > previousInteger && nextValue < previousInteger ) {
+      return previousInteger;
+    }
+  }
+  return nextValue;
+}
+
 function movePacman( game ) {
   const p = game.pacman;
   const grid = game.grid;
@@ -99,11 +161,17 @@ function movePacman( game ) {
       p.dir = p.nextDir;
       p.nextDir = null;
     }
-    // Comer dot.
-    if ( grid[ p.y ][ p.x ] === 2 ) {
+    // Comer dot o power pellet.
+    const currentTile = grid[ p.y ][ p.x ];
+    if ( currentTile === 2 ) {
       grid[ p.y ][ p.x ] = 0;
       game.score += 10;
       game.dotsRemaining--;
+    } else if ( currentTile === POWER_PELLET_TILE ) {
+      grid[ p.y ][ p.x ] = 0;
+      game.score += POWER_PELLET_POINTS;
+      game.dotsRemaining--;
+      activateFrightenedMode( game );
     }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
@@ -124,17 +192,34 @@ function moveGhost( game, g ) {
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
-    stepGhostState( game, g );
-    if ( g.penState === 'active' ) {
-      g.dir = decideGhost( game, g, GHOST_HELPERS );
+    if ( g.mode === 'eaten' ) {
+      const reachedPenCenter =
+        g.y === PEN_BOUNDS.centerY && PEN_BOUNDS.exitCols.includes( g.x );
+      if ( reachedPenCenter ) {
+        g.mode = 'normal';
+        g.speed = GHOST_SPEED;
+        g.penState = 'exiting';
+        stepGhostState( game, g );
+      } else {
+        g.dir = decideGhost( game, g, GHOST_HELPERS );
+      }
+    } else {
+      stepGhostState( game, g );
+      if ( g.penState === 'active' ) {
+        g.dir = decideGhost( game, g, GHOST_HELPERS );
+      }
     }
-    const actor = g.penState === 'active' ? 'ghost-active' : 'ghost';
+    const actor = g.penState === 'active' && g.mode !== 'eaten' ? 'ghost-active' : 'ghost';
     if ( !canMove( grid, g.x, g.y, g.dir, actor ) ) return;
   }
 
   const d = DIRS[ g.dir ];
-  g.x += d.x * g.speed;
-  g.y += d.y * g.speed;
+  const previousX = g.x;
+  const previousY = g.y;
+  const stepX = d.x * g.speed;
+  const stepY = d.y * g.speed;
+  g.x = clampCrossedInteger( previousX, previousX + stepX, stepX );
+  g.y = clampCrossedInteger( previousY, previousY + stepY, stepY );
   wrapTunnel( g, width );
 }
 
@@ -145,12 +230,17 @@ function resetPositions( game ) {
   p.dir = 'left';
   p.nextDir = null;
   game.elapsedMs = 0;
+  game.frightenedRemainingMilliseconds = 0;
+  game.frightenedCaptureStreak = 0;
+  game.floatingScores = [];
   game.ghosts.forEach( ( g, i ) => {
     const start = GHOST_STARTS[ i ];
     g.x = start.x;
     g.y = start.y;
     g.dir = start.dir;
+    g.speed = GHOST_SPEED;
     g.penState = 'waiting';
+    g.mode = 'normal';
   } );
 }
 
@@ -158,23 +248,73 @@ function collides( a, b ) {
   return Math.abs( a.x - b.x ) < 0.5 && Math.abs( a.y - b.y ) < 0.5;
 }
 
+function handleGhostCapture( game, ghost ) {
+  game.frightenedCaptureStreak++;
+  const scoreExponent = Math.min( game.frightenedCaptureStreak - 1, 3 );
+  const awardedPoints = GHOST_CAPTURE_BASE_POINTS * Math.pow( 2, scoreExponent );
+  game.score += awardedPoints;
+  game.frightenedRemainingMilliseconds += GHOST_EAT_BONUS_MILLISECONDS;
+
+  let label = String( awardedPoints );
+  if (
+    game.frightenedCaptureStreak === 4 &&
+    !game.extraLifeAwardedInLevel &&
+    game.lives < MAXIMUM_LIVES
+  ) {
+    game.lives++;
+    game.extraLifeAwardedInLevel = true;
+    label = awardedPoints + ' +1 VIDA';
+  }
+
+  game.floatingScores.push( {
+    positionX: ghost.x,
+    positionY: ghost.y,
+    label,
+    remainingMilliseconds: FLOATING_SCORE_DURATION_MILLISECONDS,
+  } );
+
+  ghost.mode = 'eaten';
+  ghost.speed = EATEN_GHOST_SPEED;
+}
+
+function updateFloatingScores( game, deltaMilliseconds ) {
+  if ( game.floatingScores.length === 0 ) return;
+  for ( const floatingScore of game.floatingScores ) {
+    floatingScore.remainingMilliseconds -= deltaMilliseconds;
+  }
+  game.floatingScores = game.floatingScores.filter(
+    ( floatingScore ) => floatingScore.remainingMilliseconds > 0
+  );
+}
+
 function update( game, dt = 1000 / 60 ) {
   if ( game.state === 'playing' ) {
     game.elapsedMs += dt;
+    if ( game.frightenedRemainingMilliseconds > 0 ) {
+      game.frightenedRemainingMilliseconds -= dt;
+      if ( game.frightenedRemainingMilliseconds <= 0 ) {
+        endFrightenedMode( game );
+      }
+    }
+    updateFloatingScores( game, dt );
   }
   movePacman( game );
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
   for ( const g of game.ghosts ) {
-    if ( collides( game.pacman, g ) ) {
-      game.lives--;
-      if ( game.lives <= 0 ) {
-        game.state = 'lost';
-        return;
-      }
-      resetPositions( game );
-      break;
+    if ( !collides( game.pacman, g ) ) continue;
+    if ( g.mode === 'eaten' ) continue;
+    if ( g.mode === 'frightened' ) {
+      handleGhostCapture( game, g );
+      continue;
     }
+    game.lives--;
+    if ( game.lives <= 0 ) {
+      game.state = 'lost';
+      return;
+    }
+    resetPositions( game );
+    break;
   }
 
   if ( game.dotsRemaining <= 0 ) game.state = 'won';
@@ -183,3 +323,4 @@ function update( game, dt = 1000 / 60 ) {
 window.createGame = createGame;
 window.update = update;
 window.DIRS = DIRS;
+window.FRIGHTENED_WARNING_MILLISECONDS = FRIGHTENED_WARNING_MILLISECONDS;
