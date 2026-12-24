@@ -66,14 +66,18 @@ function drawDoor( ctx, grid ) {
   ctx.stroke();
 }
 
-function drawDots( ctx, grid ) {
+function drawDots( ctx, grid, frame ) {
+  const showPowerPellet = Math.floor( frame / 15 ) % 2 === 0;
   ctx.fillStyle = DOT_COLOR;
   for ( let y = 0; y < grid.length; y++ ) {
     for ( let x = 0; x < grid[ 0 ].length; x++ ) {
-      if ( grid[ y ][ x ] !== 2 ) continue;
+      const tileValue = grid[ y ][ x ];
+      if ( tileValue !== 2 && tileValue !== 4 ) continue;
+      if ( tileValue === 4 && !showPowerPellet ) continue;
       const { cx, cy } = cellCenter( x, y );
+      const radius = tileValue === 4 ? 6 : 2.5;
       ctx.beginPath();
-      ctx.arc( cx, cy, 2.5, 0, Math.PI * 2 );
+      ctx.arc( cx, cy, radius, 0, Math.PI * 2 );
       ctx.fill();
     }
   }
@@ -154,7 +158,7 @@ function draw( ctx, game, frame ) {
 
   drawWalls( ctx, grid );
   drawDoor( ctx, grid );
-  drawDots( ctx, grid );
+  drawDots( ctx, grid, frame );
   drawPacman( ctx, game.pacman, frame );
   game.ghosts.forEach( ( g ) => drawGhost( ctx, g, g.color || '#ff0000' ) );
   drawHUD( ctx, game, W );

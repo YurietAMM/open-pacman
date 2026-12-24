@@ -12,6 +12,8 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
 const PACMAN_SPEED = 1 / 15; // 1/15 celda/frame -> alinea cada 15 frames (-33.3% adicional)
 const GHOST_SPEED = 1 / 20;  // 1/20 celda/frame -> alinea cada 20 frames (-10% respecto a 1/18)
+const POWER_PELLET_TILE = 4;
+const POWER_PELLET_POINTS = 50;
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
@@ -21,7 +23,11 @@ function createGame() {
   grid[ PACMAN_START.y ][ PACMAN_START.x ] = 0;
 
   let dots = 0;
-  for ( const row of grid ) for ( const v of row ) if ( v === 2 ) dots++;
+  for ( const row of grid ) {
+    for ( const tileValue of row ) {
+      if ( tileValue === 2 || tileValue === POWER_PELLET_TILE ) dots++;
+    }
+  }
 
   return {
     state: 'start',
@@ -99,10 +105,15 @@ function movePacman( game ) {
       p.dir = p.nextDir;
       p.nextDir = null;
     }
-    // Comer dot.
-    if ( grid[ p.y ][ p.x ] === 2 ) {
+    // Comer dot o power pellet.
+    const currentTile = grid[ p.y ][ p.x ];
+    if ( currentTile === 2 ) {
       grid[ p.y ][ p.x ] = 0;
       game.score += 10;
+      game.dotsRemaining--;
+    } else if ( currentTile === POWER_PELLET_TILE ) {
+      grid[ p.y ][ p.x ] = 0;
+      game.score += POWER_PELLET_POINTS;
       game.dotsRemaining--;
     }
     // Si no puede seguir, se detiene en la celda.
