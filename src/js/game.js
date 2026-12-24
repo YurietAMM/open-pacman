@@ -14,6 +14,14 @@ const PACMAN_SPEED = 1 / 15; // 1/15 celda/frame -> alinea cada 15 frames (-33.3
 const GHOST_SPEED = 1 / 20;  // 1/20 celda/frame -> alinea cada 20 frames (-10% respecto a 1/18)
 const POWER_PELLET_TILE = 4;
 const POWER_PELLET_POINTS = 50;
+const FRIGHTENED_DURATION_MILLISECONDS = 10000;
+const FRIGHTENED_WARNING_MILLISECONDS = 2500;
+const GHOST_EAT_BONUS_MILLISECONDS = 2000;
+const FRIGHTENED_GHOST_SPEED = 1 / 57; // -64.9% respecto a 1/20 (35% velocidad base, alinea cada 57 frames)
+const EATEN_GHOST_SPEED = 1 / 10;      // 2x velocidad normal (alinea cada 10 frames)
+const GHOST_CAPTURE_BASE_POINTS = 200;
+const MAXIMUM_LIVES = 6;
+const FLOATING_SCORE_DURATION_MILLISECONDS = 800;
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
@@ -35,6 +43,10 @@ function createGame() {
     lives: 3,
     dotsRemaining: dots,
     elapsedMs: 0,
+    frightenedRemainingMilliseconds: 0,
+    frightenedCaptureStreak: 0,
+    extraLifeAwardedInLevel: false,
+    floatingScores: [],
     grid,
     pacman: {
       x: PACMAN_START.x,
@@ -52,6 +64,7 @@ function createGame() {
       color: g.color,
       releaseMs: g.releaseMs,
       penState: 'waiting',
+      mode: 'normal',
     } ) ),
   };
 }
@@ -91,6 +104,49 @@ function wrapTunnel( a, width ) {
   }
 }
 
+function activateFrightenedMode( game ) {
+  if ( game.frightenedRemainingMilliseconds <= 0 ) {
+    game.frightenedRemainingMilliseconds = FRIGHTENED_DURATION_MILLISECONDS;
+    game.frightenedCaptureStreak = 0;
+  } else {
+    game.frightenedRemainingMilliseconds += FRIGHTENED_DURATION_MILLISECONDS;
+  }
+
+  for ( const ghost of game.ghosts ) {
+    if ( ghost.penState === 'active' && ghost.mode !== 'eaten' ) {
+      ghost.mode = 'frightened';
+      ghost.speed = FRIGHTENED_GHOST_SPEED;
+      ghost.dir = OPPOSITE[ ghost.dir ];
+    }
+  }
+}
+
+function endFrightenedMode( game ) {
+  game.frightenedRemainingMilliseconds = 0;
+  game.frightenedCaptureStreak = 0;
+  for ( const ghost of game.ghosts ) {
+    if ( ghost.mode === 'frightened' ) {
+      ghost.mode = 'normal';
+      ghost.speed = GHOST_SPEED;
+    }
+  }
+}
+
+function clampCrossedInteger( previousValue, nextValue, stepDelta ) {
+  if ( stepDelta > 0 ) {
+    const nextInteger = Math.floor( previousValue ) + 1;
+    if ( previousValue < nextInteger && nextValue > nextInteger ) {
+      return nextInteger;
+    }
+  } else if ( stepDelta < 0 ) {
+    const previousInteger = Math.ceil( previousValue ) - 1;
+    if ( previousValue > previousInteger && nextValue < previousInteger ) {
+      return previousInteger;
+    }
+  }
+  return nextValue;
+}
+
 function movePacman( game ) {
   const p = game.pacman;
   const grid = game.grid;
@@ -115,6 +171,7 @@ function movePacman( game ) {
       grid[ p.y ][ p.x ] = 0;
       game.score += POWER_PELLET_POINTS;
       game.dotsRemaining--;
+      activateFrightenedMode( game );
     }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
@@ -144,8 +201,12 @@ function moveGhost( game, g ) {
   }
 
   const d = DIRS[ g.dir ];
-  g.x += d.x * g.speed;
-  g.y += d.y * g.speed;
+  const previousX = g.x;
+  const previousY = g.y;
+  const stepX = d.x * g.speed;
+  const stepY = d.y * g.speed;
+  g.x = clampCrossedInteger( previousX, previousX + stepX, stepX );
+  g.y = clampCrossedInteger( previousY, previousY + stepY, stepY );
   wrapTunnel( g, width );
 }
 
@@ -156,12 +217,17 @@ function resetPositions( game ) {
   p.dir = 'left';
   p.nextDir = null;
   game.elapsedMs = 0;
+  game.frightenedRemainingMilliseconds = 0;
+  game.frightenedCaptureStreak = 0;
+  game.floatingScores = [];
   game.ghosts.forEach( ( g, i ) => {
     const start = GHOST_STARTS[ i ];
     g.x = start.x;
     g.y = start.y;
     g.dir = start.dir;
+    g.speed = GHOST_SPEED;
     g.penState = 'waiting';
+    g.mode = 'normal';
   } );
 }
 
@@ -172,6 +238,12 @@ function collides( a, b ) {
 function update( game, dt = 1000 / 60 ) {
   if ( game.state === 'playing' ) {
     game.elapsedMs += dt;
+    if ( game.frightenedRemainingMilliseconds > 0 ) {
+      game.frightenedRemainingMilliseconds -= dt;
+      if ( game.frightenedRemainingMilliseconds <= 0 ) {
+        endFrightenedMode( game );
+      }
+    }
   }
   movePacman( game );
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
@@ -194,3 +266,4 @@ function update( game, dt = 1000 / 60 ) {
 window.createGame = createGame;
 window.update = update;
 window.DIRS = DIRS;
+window.FRIGHTENED_WARNING_MILLISECONDS = FRIGHTENED_WARNING_MILLISECONDS;
