@@ -19,6 +19,7 @@ specs/NN-slug.md    # specs (aún no existe; la primera es 01-)
   - `python -m http.server 8000 --directory src` → http://localhost:8000
 - Build / test / lint: **no existen**. No inventes `npm install`, `npm test`, etc.
 - Verificación: **manual en el navegador** (Start, mover con flechas, comer dots, túnel fila 14, ganar/perder, reiniciar). Revisar la consola sin errores.
+- Idioma: Siempre responder en español en el CLI o terminal.
 
 ## Flujo de trabajo
 1. Feature nueva → crear spec con la skill `spec` en `specs/NN-slug.md` (numeración correlativa, 2 dígitos).
@@ -26,6 +27,7 @@ specs/NN-slug.md    # specs (aún no existe; la primera es 01-)
 3. No escribir código de una feature grande sin spec aprobada.
 
 ## Reglas que nunca debes romper
+- **Código limpio (nomenclatura):** Utiliza nombres descriptivos y autoexplicativos. No uses letras únicas, abreviaturas ni acrónimos para nombrar variables, funciones, clases o cualquier otra estructura de datos; escribe los términos completos (por ejemplo: `indice` en lugar de `i`, `error` en lugar de `e`, `usuario` en lugar de `usr`, `calcularTotal` en lugar de `calcTot`).
 - **Sin dependencias ni tooling**: nada de npm, bundlers, frameworks, TypeScript ni ES modules (`import`/`export`, `type="module"`).
 - **Orden de carga** en `index.html`: `maze.js` → `game.js` → `render.js` → `main.js`. Archivos nuevos se insertan respetando dependencias.
 - **Comunicación por globals en `window`** (`MAZE`, `TUNNEL_ROW`, `PACMAN_START`, `GHOST_STARTS`, `createGame`, `update`, `DIRS`, `draw`). Mantén el patrón `window.X = X`.
